@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Inquiry extends Model
 {
+    use \App\Models\Concerns\OwnedByCompany;
+    use \App\Models\Concerns\OwnedByBranch;
+
     protected $guarded = [];
 
     protected $appends = ['is_returning'];

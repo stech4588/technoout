@@ -26,4 +26,5 @@ Homestead.yaml
 npm-debug.log
 yarn-error.log
 start-phpmyadmin.bat
-/public/images/products/
+/public/images/products/*
+!/public/images/products/rfid-card-*.svg

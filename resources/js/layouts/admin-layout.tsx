@@ -5,6 +5,7 @@ import {
     Building2,
     ChevronLeft,
     ChevronRight,
+    ClipboardList,
     FileText,
     Inbox,
     Landmark,
@@ -16,51 +17,83 @@ import {
     Package,
     Phone,
     Receipt,
+    Search,
     Share2,
     Shield,
+    ShoppingCart,
     Tags,
+    Truck,
     Users,
     Wallet,
     X,
     type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import '../../css/workspace.css';
 
 const SIDEBAR_KEY = 'viatech.admin.sidebarCollapsed';
 
-type NavItem = { name: string; href: string; permission: string; icon: LucideIcon };
+type NavItem = { name: string; href: string; permission: string; alternatePermission?: string; icon: LucideIcon };
 type NavGroup = { label: string; items: NavItem[] };
 
 const NAV_GROUPS: NavGroup[] = [
+    { label: 'Workspace', items: [{ name: 'Dashboard', href: '/admin', permission: 'dashboard.view', icon: LayoutDashboard }] },
     {
-        label: 'Operations',
+        label: 'Sales',
         items: [
-            { name: 'Dashboard', href: '/admin', permission: 'dashboard.view', icon: LayoutDashboard },
-            { name: 'Requests', href: '/admin/inquiries', permission: 'inquiries.manage', icon: Inbox },
+            { name: 'Sales inquiries', href: '/admin/inquiries', permission: 'inquiries.manage', icon: Inbox },
             { name: 'Customers', href: '/admin/customers', permission: 'inquiries.manage', icon: Users },
             { name: 'Quotations', href: '/admin/quotations', permission: 'quotations.manage', icon: FileText },
+        ],
+    },
+    {
+        label: 'Finance',
+        items: [
             { name: 'Invoices', href: '/admin/invoices', permission: 'invoices.manage', icon: Receipt },
-            { name: 'Payments', href: '/admin/payments', permission: 'payments.manage', icon: Wallet },
+            { name: 'Customer payments', href: '/admin/payments', permission: 'payments.manage', icon: Wallet },
+            { name: 'General ledger', href: '/admin/ledger', permission: 'ledger.view', icon: Landmark },
+            { name: 'Bank accounts', href: '/admin/bank-accounts', permission: 'business.manage', icon: Landmark },
+        ],
+    },
+    {
+        label: 'Procurement',
+        items: [
+            { name: 'Suppliers', href: '/admin/vendors', permission: 'vendors.manage', icon: Truck },
+            {
+                name: 'Purchase requests',
+                href: '/admin/procurement/requests',
+                permission: 'purchase.manage',
+                alternatePermission: 'purchase.approve',
+                icon: ClipboardList,
+            },
+            {
+                name: 'Purchase orders',
+                href: '/admin/procurement',
+                permission: 'purchase.manage',
+                alternatePermission: 'purchase.approve',
+                icon: ShoppingCart,
+            },
+        ],
+    },
+    {
+        label: 'Catalog',
+        items: [
+            { name: 'Products', href: '/admin/products', permission: 'products.manage', icon: Package },
+            { name: 'Categories', href: '/admin/categories', permission: 'products.manage', icon: Tags },
         ],
     },
     {
         label: 'Website',
         items: [
-            { name: 'Products', href: '/admin/products', permission: 'products.manage', icon: Package },
-            { name: 'Categories', href: '/admin/categories', permission: 'products.manage', icon: Tags },
             { name: 'Content pages', href: '/admin/pages', permission: 'content.manage', icon: Newspaper },
-        ],
-    },
-    {
-        label: 'Settings',
-        items: [
-            { name: 'Business profile', href: '/admin/business', permission: 'business.manage', icon: Building2 },
             { name: 'Locations', href: '/admin/locations', permission: 'business.manage', icon: MapPin },
             { name: 'Contact channels', href: '/admin/contacts', permission: 'business.manage', icon: Phone },
             { name: 'Social links', href: '/admin/social-links', permission: 'business.manage', icon: Share2 },
-            { name: 'Bank accounts', href: '/admin/bank-accounts', permission: 'business.manage', icon: Landmark },
-            { name: 'Administrators', href: '/admin/users', permission: 'users.manage', icon: Shield },
         ],
+    },
+    {
+        label: 'Administration',
+        items: [{ name: 'Business profile', href: '/admin/business', permission: 'business.manage', icon: Building2 }],
     },
 ];
 
@@ -88,7 +121,11 @@ export default function AdminLayout({
     const page = usePage<any>();
     const currentUrl = String(page.url || '');
     const permissions: string[] = page.props.auth.user?.permissions || [];
-    const allowed = (permission: string) => permissions.includes(permission);
+    const roles: string[] = page.props.auth.user?.roles || [];
+    const isClient = Boolean(page.props.auth.user?.company && page.props.auth.user.company.slug !== 'viatech');
+    const platformAdmin = roles.includes('Super Admin');
+    const branchRestricted = page.props.auth.user?.branchRestricted;
+    const companyAdmin = !branchRestricted && roles.includes('Company Admin');
 
     const [collapsed, setCollapsed] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -117,35 +154,97 @@ export default function AdminLayout({
         });
     };
 
-    const groups = useMemo(
-        () =>
-            NAV_GROUPS.map((group) => ({
-                ...group,
-                items: group.items.filter((item) => allowed(item.permission)),
-            })).filter((group) => group.items.length > 0),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [permissions.join('|')],
-    );
-
-    const isActive = (href: string) => {
-        if (href === '/admin') return currentUrl === '/admin' || currentUrl.startsWith('/admin?');
-        return currentUrl === href || currentUrl.startsWith(href + '/') || currentUrl.startsWith(href + '?');
-    };
-
+    const matrix: string[] | null = page.props.auth.user.matrix;
+    const groups = useMemo<NavGroup[]>(() => {
+        const visible = NAV_GROUPS.map((group) => ({
+            ...group,
+            items: group.items.filter((item) => {
+                if (branchRestricted && item.href === '/admin/ledger') return false;
+                if (matrix) return item.href === '/admin' || matrix.includes(item.href.split('/')[2] + '.view');
+                if (isClient) {
+                    if (item.href === '/admin') return true;
+                    if (item.href === '/admin/customers') return permissions.includes('customers.manage');
+                    if (group.label === 'Website' || ['/admin/users', '/admin/bank-accounts'].includes(item.href)) return false;
+                }
+                return permissions.includes(item.permission) || (item.alternatePermission && permissions.includes(item.alternatePermission));
+            }),
+        })).filter((group) => group.items.length);
+        if (!branchRestricted && (isClient ? companyAdmin : platformAdmin))
+            visible.splice(1, 0, {
+                label: 'User & Access Management',
+                items: [
+                    ...(isClient
+                        ? [{ name: 'Team & permissions', href: '/admin/company/team', permission: '', icon: Users }]
+                        : [
+                              { name: 'Users', href: '/admin/users', permission: '', icon: Users },
+                              { name: 'Client companies', href: '/admin/companies', permission: '', icon: Building2 },
+                          ]),
+                    { name: 'Roles & permissions', href: '/admin/access/roles', icon: Shield, permission: '' },
+                    { name: 'Activity log', href: '/admin/access/activity', icon: FileText, permission: '' },
+                ],
+            });
+        return visible;
+    }, [permissions, isClient, platformAdmin, companyAdmin, branchRestricted, matrix]);
+    const path = currentUrl.split('?')[0];
+    const activeItem = groups
+        .flatMap((g) => g.items)
+        .filter((i) =>
+            path.endsWith('/billing') ? i.href === '/admin/invoices' : path === i.href || (i.href !== '/admin' && path.startsWith(i.href + '/')),
+        )
+        .sort((a, b) => b.href.length - a.href.length)[0];
+    const section = groups.find((g) => activeItem && g.items.includes(activeItem))?.label;
+    const [query, setQuery] = useState('');
+    const search = useRef<HTMLDialogElement>(null);
+    const sidebar = useRef<HTMLElement>(null);
+    const menu = useRef<HTMLButtonElement>(null);
+    const matches = groups
+        .flatMap((g) => g.items.map((item) => ({ ...item, section: g.label })))
+        .filter((i) => (i.name + ' ' + i.section + ' ' + i.href).toLowerCase().includes(query.trim().toLowerCase()));
+    function openSearch() {
+        setQuery('');
+        search.current?.showModal();
+        search.current?.querySelector('input')?.focus();
+    }
+    useEffect(() => {
+        function key(e: KeyboardEvent) {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                openSearch();
+            }
+            if (e.key === 'Escape' && !search.current?.open) setMobileOpen(false);
+        }
+        const wide = matchMedia('(min-width:1024px)');
+        const reset = () => setMobileOpen(false);
+        wide.addEventListener('change', reset);
+        window.addEventListener('keydown', key);
+        return () => {
+            window.removeEventListener('keydown', key);
+            wide.removeEventListener('change', reset);
+        };
+    }, []);
+    useEffect(() => {
+        const nav = sidebar.current?.querySelector('nav');
+        const active = nav?.querySelector<HTMLElement>('[aria-current]');
+        if (nav && active && active.offsetTop + active.offsetHeight > nav.clientHeight) nav.scrollTop = active.offsetTop - nav.clientHeight / 2;
+        if (!mobileOpen) return;
+        sidebar.current?.querySelector<HTMLButtonElement>('[aria-label="Close navigation"]')?.focus();
+        const old = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        const trigger = menu.current;
+        return () => {
+            document.body.style.overflow = old;
+            trigger?.focus();
+        };
+    }, [mobileOpen, path, collapsed]);
     const userName = page.props.auth.user?.name as string | undefined;
 
     return (
         <div className={`admin-theme admin-shell ${collapsed ? 'is-collapsed' : ''}`}>
             {mobileOpen ? (
-                <button
-                    type="button"
-                    className="admin-sidebar-backdrop"
-                    aria-label="Close navigation"
-                    onClick={() => setMobileOpen(false)}
-                />
+                <button type="button" className="admin-sidebar-backdrop" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />
             ) : null}
 
-            <aside className={`admin-sidebar ${mobileOpen ? 'is-open' : ''} ${collapsed ? 'is-collapsed' : ''}`}>
+            <aside ref={sidebar} id="workspace-nav" className={`admin-sidebar ${mobileOpen ? 'is-open' : ''} ${collapsed ? 'is-collapsed' : ''}`}>
                 <div className="admin-sidebar-top">
                     <BrandLogo />
                     <button
@@ -167,17 +266,18 @@ export default function AdminLayout({
                     </button>
                 </div>
 
-                <nav className="admin-sidebar-nav">
+                <nav aria-label="Workspace navigation" className="admin-sidebar-nav">
                     {groups.map((group) => (
                         <div key={group.label} className="admin-nav-group">
                             <p className="admin-nav-label">{group.label}</p>
                             {group.items.map((item) => {
                                 const Icon = item.icon;
-                                const active = isActive(item.href);
+                                const active = activeItem === item;
                                 return (
                                     <Link
                                         key={item.href}
                                         href={item.href}
+                                        aria-current={active ? 'page' : undefined}
                                         title={item.name}
                                         aria-label={item.name}
                                         className={`admin-nav-link ${active ? 'is-active' : ''}`}
@@ -192,13 +292,16 @@ export default function AdminLayout({
                 </nav>
             </aside>
 
-            <main className="admin-main min-w-0">
+            <main inert={mobileOpen} className="admin-main min-w-0">
                 <header className="admin-topbar">
                     <div className="flex min-w-0 items-start gap-3">
                         <button
                             type="button"
                             className="admin-menu-btn cursor-pointer lg:hidden"
                             onClick={() => setMobileOpen(true)}
+                            ref={menu}
+                            aria-controls="workspace-nav"
+                            aria-expanded={mobileOpen}
                             aria-label="Open navigation"
                         >
                             <Menu className="h-5 w-5" />
@@ -210,15 +313,25 @@ export default function AdminLayout({
                                     {backLabel}
                                 </Link>
                             ) : null}
-                            <p className="admin-topbar-kicker">ViaTech control center</p>
-                            <h1 className="admin-topbar-title">{title}</h1>
+                            <p className="admin-topbar-kicker">
+                                {page.props.auth.user?.company?.name || 'ViaTech'} <span>/</span> {section}
+                            </p>
+                            <h1 className="admin-topbar-title">{path === activeItem?.href && path !== '/admin' ? activeItem.name : title}</h1>
                         </div>
                     </div>
 
                     <div className="flex shrink-0 items-center gap-3">
+                        <button type="button" onClick={openSearch} className="module-search" aria-label="Search modules">
+                            <Search size={16} />
+                            <span>Find a module</span>
+                            <kbd>Ctrl K</kbd>
+                        </button>
                         <div className="admin-user-chip" title={userName}>
                             <span className="admin-user-avatar">{initials(userName)}</span>
-                            <span className="admin-user-name">{userName}</span>
+                            <span className="admin-user-name">
+                                {userName}
+                                <small>{page.props.auth.user.roleLabel || roles[0]}</small>
+                            </span>
                         </div>
                         <button
                             type="button"
@@ -233,15 +346,42 @@ export default function AdminLayout({
                     </div>
                 </header>
 
-                {page.props.flash?.success ? (
-                    <div className="admin-flash admin-flash-success">{page.props.flash.success}</div>
-                ) : null}
-                {page.props.flash?.error ? (
-                    <div className="admin-flash admin-flash-error">{page.props.flash.error}</div>
-                ) : null}
+                {page.props.flash?.success ? <div className="admin-flash admin-flash-success">{page.props.flash.success}</div> : null}
+                {page.props.flash?.error ? <div className="admin-flash admin-flash-error">{page.props.flash.error}</div> : null}
 
                 <div className="admin-content">{children}</div>
             </main>
+            <dialog ref={search} className="module-picker" aria-label="Search modules">
+                <div>
+                    <Search size={19} />
+                    <input
+                        type="search"
+                        aria-label="Module name"
+                        placeholder="Search modules…"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' && matches.length) {
+                                search.current?.close();
+                                router.visit(matches[0].href);
+                            }
+                        }}
+                    />
+                    <button aria-label="Close search" onClick={() => search.current?.close()}>
+                        <X size={18} />
+                    </button>
+                </div>
+                <nav>
+                    {matches.map((i) => (
+                        <Link key={i.href} href={i.href} onClick={() => search.current?.close()}>
+                            <i.icon size={18} />
+                            {i.name}
+                            <small>{i.section}</small>
+                        </Link>
+                    ))}
+                    {!matches.length && <p>No matching modules</p>}
+                </nav>
+            </dialog>
         </div>
     );
 }

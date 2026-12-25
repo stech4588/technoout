@@ -43,8 +43,15 @@ class HandleInertiaRequests extends Middleware
             'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
                 'user' => $request->user() ? array_merge($request->user()->only('id', 'name', 'email'), [
+                    'quoteReviewOnly' => $request->user()->reviewOnly('quotations'),
+                    'invoiceReviewOnly' => $request->user()->reviewOnly('invoices'),
+                    'matrix' => $request->user()->accessRole?->grants,
+                    'roleLabel' => $request->user()->accessRole?->name,
+                    'businessDate' => today()->toDateString(),
+                    'branchRestricted' => (bool) $request->user()->branch_id,
                     'permissions' => $request->user()->getAllPermissions()->pluck('name')->values(),
                     'roles' => $request->user()->getRoleNames()->values(),
+                    'company' => $request->user()->company?->only('name', 'slug'),
                 ]) : null,
             ],
             'flash' => [

@@ -17,6 +17,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->prependToPriorityList(
+            \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            \App\Http\Middleware\EnsureCompanyAccess::class,
+        );
+        $middleware->prependToPriorityList(
+            \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            \App\Http\Middleware\SelectPublicCompany::class,
+        );
         $middleware->alias(['role'=>RoleMiddleware::class,'permission'=>PermissionMiddleware::class,'active'=>EnsureUserIsActive::class]);
         $middleware->web(append: [
             HandleInertiaRequests::class,

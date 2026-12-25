@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+  <defs>
+    <radialGradient id="background"><stop stop-color="#224d73"/><stop offset="1" stop-color="#0b1828"/></radialGradient>
+    <linearGradient id="card" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#b4cce3"/></linearGradient>
+  </defs>
+  <path fill="url(#background)" d="M0 0h960v540H0z"/>
+  <g font-family="Arial,sans-serif" font-size="19" font-weight="600" letter-spacing="3"><rect x="660" y="138" width="90" height="264" rx="16" fill="#203b56" stroke="#709dbc"/><rect x="687" y="186" width="36" height="59" rx="8" fill="#8fd8ff"/><path d="M640 203q-54 12 0 25m-27-45q-92 32 0 66m-33-87q-117 49 0 108" stroke="#81d7ff" fill="none" stroke-width="4" stroke-linecap="round"/><g transform="rotate(-12 350 265)"><rect x="193" y="179" width="300" height="174" rx="17" fill="url(#card)"/><text x="222" y="312" fill="#193450">UHF RFID</text></g><text x="480" y="449" fill="#c5e5ff" text-anchor="middle">CARD AND READER · CONCEPT DIAGRAM</text></g>
+</svg>

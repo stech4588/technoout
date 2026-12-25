@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+  <defs>
+    <radialGradient id="background"><stop stop-color="#224d73"/><stop offset="1" stop-color="#0b1828"/></radialGradient>
+    <linearGradient id="card" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#b4cce3"/></linearGradient>
+  </defs>
+  <path fill="url(#background)" d="M0 0h960v540H0z"/>
+  <g font-family="Arial,sans-serif" font-size="19" font-weight="600" letter-spacing="3"><rect x="205" y="110" width="550" height="320" rx="28" fill="#c5e5ff" fill-opacity=".13" stroke="#709dbc"/><path d="M460 260H351v-55h-89v131h112v-52h86m40-24h109v-55h89v131H586v-52h-86" stroke="#81d7ff" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><rect x="460" y="250" width="40" height="43" rx="5" fill="#f0b15e"/><text x="480" y="388" fill="#c5e5ff" text-anchor="middle">ANTENNA AND CHIP · CONCEPT DIAGRAM</text></g>
+</svg>

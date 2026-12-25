@@ -9,6 +9,8 @@ use Illuminate\Support\Collection;
 
 class Category extends Model
 {
+    use \App\Models\Concerns\OwnedByCompany;
+
     protected $guarded = [];
 
     protected $appends = ['thumbnail_url'];

@@ -1,5 +1,5 @@
 import ProductCard from '@/components/product-card';
-import ProductVisual from '@/components/product-visual';
+import ProductImage from '@/components/product-image';
 import PublicLayout from '@/layouts/public-layout';
 import { Head, Link } from '@inertiajs/react';
 import {
@@ -100,7 +100,6 @@ export default function Product({
             ? 'PKR ' + Number(product.price).toLocaleString()
             : 'Quote on request';
 
-    const isPlaceholder = activeImage === '/images/product-placeholder.svg';
 
     const share = async () => {
         const url = typeof window !== 'undefined' ? window.location.href : '';
@@ -161,11 +160,8 @@ export default function Product({
                         <div className="product-stage mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.95fr)] lg:items-start xl:gap-12">
                             <div className="product-gallery">
                                 <div className="product-gallery-main">
-                                    {isPlaceholder ? (
-                                        <ProductVisual product={product} className="product-visual-surface h-full w-full" />
-                                    ) : (
-                                        <img src={activeImage} alt={product.image_alt || product.name} className="h-full w-full object-contain p-4 md:p-8" />
-                                    )}
+                                    <ProductImage product={product} src={activeImage} alt={product.image_alt || product.name}
+                                        className="h-full w-full object-contain p-4 md:p-8" />
                                     {product.is_featured ? (
                                         <span className="product-badge">
                                             <Sparkles className="h-3.5 w-3.5" /> Featured
@@ -184,11 +180,7 @@ export default function Product({
                                                 aria-pressed={activeImage === image}
                                                 className={`product-thumb ${activeImage === image ? 'is-active' : ''}`}
                                             >
-                                                {image === '/images/product-placeholder.svg' ? (
-                                                    <ProductVisual product={product} className="h-full w-full" />
-                                                ) : (
-                                                    <img src={image} alt="" className="h-full w-full object-cover" />
-                                                )}
+                                                <ProductImage product={product} src={image} alt="" className="h-full w-full object-cover" />
                                             </button>
                                         ))}
                                     </div>

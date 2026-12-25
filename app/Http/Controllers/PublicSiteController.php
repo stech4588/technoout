@@ -1,7 +1,7 @@
 <?php
 namespace App\Http\Controllers;
 use App\Mail\{InquiryThankYouMail, NewInquiryAlertMail};
-use App\Models\{Category,Inquiry,Product,Quotation,Invoice};
+use App\Models\{Category,Company,Inquiry,Product,Quotation,Invoice};
 use App\Services\BusinessSettings;
 use App\Services\CustomerDirectory;
 use Illuminate\Http\Request;
@@ -149,7 +149,7 @@ class PublicSiteController extends Controller {
                 'required',
                 'integer',
                 'distinct',
-                Rule::exists('products', 'id')->where('is_published', true),
+                Rule::exists('products', 'id')->where('company_id', app(\App\Services\CompanyContext::class)->id())->where('is_published', true),
             ],
             'products.*.quantity' => 'required|integer|min:1|max:100000',
             'attachments' => 'nullable|array|max:5',
@@ -174,7 +174,7 @@ class PublicSiteController extends Controller {
                     'email' => $data['email'],
                     'phone' => $data['phone'] ?? null,
                     'city' => $data['city'] ?? null,
-                ]);
+                ], companyId: Company::where('slug', Company::PRIMARY_SLUG)->firstOrFail()->id);
 
                 $reference = \App\Services\DocumentNumber::next('inquiry', 'REQ');
                 $inquiry = Inquiry::create([
@@ -218,7 +218,56 @@ class PublicSiteController extends Controller {
 
         return back()->with('success', 'Your request has been received. A confirmation email is on its way — our team will contact you shortly.');
     }
-    public function quotation(string $token){$q=Quotation::with('items')->where('public_token',$token)->firstOrFail();if(!$q->viewed_at)$q->update(['viewed_at'=>now(),'status'=>$q->status==='sent'?'viewed':$q->status]);return Inertia::render('public/document',['settings'=>BusinessSettings::public(),'document'=>$q,'kind'=>'quotation']);}
-    public function respondQuotation(Request $request,string $token){$data=$request->validate(['decision'=>'required|in:accepted,rejected']);$q=Quotation::where('public_token',$token)->lockForUpdate()->firstOrFail();abort_unless(in_array($q->status,['sent','viewed']),422);abort_if($q->expires_at->isPast(),422,'This quotation has expired.');$before=$q->only('status');$q->update(['status'=>$data['decision'],'responded_at'=>now(),'response_ip'=>$request->ip(),'response_user_agent'=>str((string)$request->userAgent())->limit(1000)]);Audit::record('quotation.'.$data['decision'],$q,$before,$q->only('status','responded_at'));return back()->with('success','Your response has been recorded.');}
-    public function invoice(string $token){$i=Invoice::with(['items','payments'])->where('public_token',$token)->firstOrFail();if(!$i->viewed_at)$i->update(['viewed_at'=>now(),'status'=>$i->status==='sent'?'viewed':$i->status]);return Inertia::render('public/document',['settings'=>BusinessSettings::public(),'document'=>$i,'kind'=>'invoice']);}
+    public function quotation(string $token)
+    {
+        $quotation = Quotation::with('items')->where('public_token', $token)->firstOrFail();
+        abort_if($quotation->requires_approval && (!$quotation->approved_at || !$quotation->sent_at), 404);
+        Quotation::whereKey($quotation->id)->where('status', 'sent')->update(['status' => 'viewed', 'viewed_at' => now()]);
+
+        return $this->document($quotation->fresh(['items']), 'quotation');
+    }
+
+    public function respondQuotation(Request $request, string $token)
+    {
+        $data = $request->validate(['decision' => 'required|in:accepted,rejected']);
+
+        DB::transaction(function () use ($request, $token, $data) {
+            $quotation = Quotation::where('public_token', $token)->lockForUpdate()->firstOrFail();
+            abort_if($quotation->requires_approval && (!$quotation->approved_at || !$quotation->sent_at), 404);
+            abort_unless(in_array($quotation->status, ['sent', 'viewed'], true), 422);
+            abort_if($quotation->expires_at->lt(today()), 422, 'This quotation has expired.');
+            $before = $quotation->only('status');
+            $quotation->update([
+                'status' => $data['decision'],
+                'responded_at' => now(),
+                'response_ip' => $request->ip(),
+                'response_user_agent' => str($request->userAgent())->limit(1000),
+            ]);
+            Audit::record('quotation.'.$data['decision'], $quotation, $before, $quotation->only('status', 'responded_at'));
+        }, 3);
+
+        return back()->with('success', 'Your response has been recorded.');
+    }
+
+    public function invoice(string $token)
+    {
+        $invoice = Invoice::with('items')->where('public_token', $token)->firstOrFail();
+        abort_if($invoice->billing_key && (!$invoice->approved_at || !$invoice->sent_at), 404);
+        Invoice::whereKey($invoice->id)->where('status', 'sent')->update(['status' => 'viewed', 'viewed_at' => now()]);
+
+        return $this->document($invoice->fresh(['items']), 'invoice');
+    }
+
+    private function document(Quotation|Invoice $document, string $kind)
+    {
+        return Inertia::render('public/document', [
+            'document' => [
+                ...$document->only(['number', 'status', 'currency', 'customer_name', 'customer_company', 'customer_email',
+                    'subtotal', 'discount', 'tax', 'total', 'public_token']),
+                'items' => $document->items->map->only(['id', 'description', 'quantity', 'unit_price', 'total']),
+            ],
+            'documentCompany' => $document->business_snapshot['name'] ?? 'ViaTech',
+            'kind' => $kind,
+        ]);
+    }
 }

@@ -45,6 +45,7 @@ class LoginRequest extends FormRequest
             'email' => $this->string('email')->lower()->toString(),
             'password' => $this->string('password')->toString(),
             'is_active' => true,
+            fn ($query) => $query->whereHas('company', fn ($company) => $company->where('is_active', true)),
         ], $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
 

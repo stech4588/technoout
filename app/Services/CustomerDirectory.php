@@ -11,7 +11,7 @@ class CustomerDirectory
      * @param  array{name?:string|null,company?:string|null,email?:string|null,phone?:string|null,city?:string|null}  $contact
      * @return array{customer: Customer, is_returning: bool}
      */
-    public static function resolve(array $contact, bool $touchTimestamps = true): array
+    public static function resolve(array $contact, bool $touchTimestamps = true, ?int $companyId = null): array
     {
         $emailNormalized = self::normalizeEmail($contact['email'] ?? null);
         $phoneNormalized = self::normalizePhone($contact['phone'] ?? null);
@@ -20,9 +20,10 @@ class CustomerDirectory
             throw new \InvalidArgumentException('A customer email is required.');
         }
 
-        $byEmail = Customer::query()->where('email_normalized', $emailNormalized)->first();
+        $owned = Customer::query()->when($companyId, fn ($query) => $query->where('company_id', $companyId));
+        $byEmail = (clone $owned)->where('email_normalized', $emailNormalized)->first();
         $byPhone = $phoneNormalized
-            ? Customer::query()
+            ? (clone $owned)
                 ->where('phone_normalized', $phoneNormalized)
                 ->when($byEmail, fn ($q) => $q->whereKeyNot($byEmail->id))
                 ->first()
@@ -35,6 +36,7 @@ class CustomerDirectory
         if (! $customer) {
             $now = Carbon::now();
             $customer = Customer::create([
+                ...($companyId ? ['company_id' => $companyId] : []),
                 'name' => (string) ($contact['name'] ?? 'Customer'),
                 'company' => $contact['company'] ?? null,
                 'email' => (string) ($contact['email'] ?? $emailNormalized),
