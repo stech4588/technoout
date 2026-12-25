@@ -1,4 +1,5 @@
 import BrandLogo from '@/components/brand-logo';
+import { contactHref } from '@/lib/contact-href';
 import { Link, usePage } from '@inertiajs/react';
 import {
     ChevronDown,
@@ -86,13 +87,6 @@ function socialIcon(platform: string) {
     return null;
 }
 
-function contactHref(type: string, value: string) {
-    if (type === 'email') return `mailto:${value}`;
-    if (['phone', 'mobile', 'whatsapp', 'fax'].includes(type)) {
-        return `tel:${value.replace(/[^\d+]/g, '')}`;
-    }
-    return value.startsWith('http') ? value : undefined;
-}
 
 export default function PublicLayout({ children, settings }: { children: React.ReactNode; settings: any }) {
     const [open, setOpen] = useState(false);

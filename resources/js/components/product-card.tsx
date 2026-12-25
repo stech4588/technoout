@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
-import ProductVisual from './product-visual';
+import ProductImage from './product-image';
 
 interface ProductCardProduct {
     id: number;
@@ -40,16 +40,8 @@ export default function ProductCard({
                 aria-label={`View ${product.name}`}
             >
                 <div className="relative aspect-[4/3] overflow-hidden bg-[radial-gradient(circle_at_50%_30%,rgba(9,105,232,.18),transparent_55%),linear-gradient(135deg,#111b2c,#070b13)]">
-                    {image === '/images/product-placeholder.svg' ? (
-                        <ProductVisual product={product} className="product-visual-surface h-full w-full" />
-                    ) : (
-                        <img
-                            src={image}
-                            alt={product.image_alt || product.name}
-                            loading="lazy"
-                            className="h-full w-full object-cover"
-                        />
-                    )}
+                    <ProductImage product={product} src={image} alt={product.image_alt || product.name}
+                        loading="lazy" className="h-full w-full object-cover" />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#080d17]/70 to-transparent" />
                     {premium ? <div className="card-shine" aria-hidden /> : null}
                 </div>

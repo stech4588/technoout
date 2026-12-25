@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Customer extends Model
 {
+    use \App\Models\Concerns\OwnedByCompany;
+
     protected $guarded = [];
 
     protected function casts(): array

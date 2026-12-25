@@ -1,6 +1,6 @@
-import AdminLayout from '@/layouts/admin-layout';
 import CustomerPickerField, { type CustomerOption } from '@/components/customer-picker-field';
-import { Head, Link, useForm } from '@inertiajs/react';
+import AdminLayout from '@/layouts/admin-layout';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { Save, X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 
@@ -23,6 +23,23 @@ const FULL_SPAN_FIELDS = new Set([
 ]);
 
 export default function Form({ resource, title, fields, record, options = {} }: any) {
+    const labels: Record<string, string> = {
+        products: 'product',
+        categories: 'category',
+        business: 'business profile',
+        pages: 'content page',
+        vendors: 'supplier',
+        contacts: 'contact channel',
+        locations: 'location',
+        'bank-accounts': 'bank account',
+        'social-links': 'social link',
+        inquiries: 'sales inquiry',
+        customers: 'customer',
+        users: 'administrator',
+    };
+    if (labels[resource]) title = (record ? 'Edit ' : 'New ') + labels[resource];
+    if (record && ['quotations', 'invoices'].includes(resource)) title = (resource === 'invoices' ? 'Invoice ' : 'Quotation ') + record.number;
+    if (resource === 'payments') title = 'Payment details';
     if (resource === 'quotations' && record) {
         return <QuotationForm title={title} record={record} products={options.products || []} />;
     }
@@ -33,14 +50,17 @@ export default function Form({ resource, title, fields, record, options = {} }: 
 
 function ResourceForm({ resource, title, fields, record, options }: any) {
     const listHref = '/admin/' + resource;
+    const user = usePage<any>().props.auth.user;
+    const readOnly = !!record && !!user.matrix && !user.matrix.includes(resource + '.edit');
+    const canOpenCustomer = user.matrix
+        ? user.matrix.includes('customers.view')
+        : user.company.slug === 'viatech' || user.permissions.includes('customers.manage');
     const initial: any = { new_images: [], remove_images: [], thumbnail_index: record?.thumbnail_index ?? 0 };
     Object.keys(fields)
         .filter((key) => fields[key] !== 'images')
         .forEach((key) => {
             const type = String(fields[key]);
-            initial[key] =
-                record?.[key] ??
-                (type === 'boolean' ? false : type.startsWith('select:') ? type.slice(7).split(',')[0] : '');
+            initial[key] = record?.[key] ?? (type === 'boolean' ? false : type.startsWith('select:') ? type.slice(7).split(',')[0] : '');
         });
     if (resource === 'inquiries') {
         initial.products = (record?.items || []).map((item: any) => ({
@@ -70,105 +90,104 @@ function ResourceForm({ resource, title, fields, record, options }: any) {
     };
 
     return (
-        <AdminLayout title={title} backHref={listHref} backLabel={`Back to ${resource.replaceAll('-', ' ')}`}>
+        <AdminLayout
+            title={title}
+            backHref={listHref}
+            backLabel={`Back to ${({ vendors: 'suppliers', inquiries: 'sales inquiries' } as Record<string, string>)[resource] || resource.replaceAll('-', ' ')}`}
+        >
             <Head title={title} />
             <form onSubmit={submit} className="admin-form-shell w-full rounded-2xl border border-white/10 bg-white/[.03] p-6 md:p-9">
-                {resource === 'inquiries' && record ? (
-                    <div
-                        className={
-                            'mb-6 rounded-xl border px-4 py-3 text-sm ' +
-                            (record.is_returning
-                                ? 'border-amber-400/30 bg-amber-400/10 text-amber-100'
-                                : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-100')
-                        }
-                    >
-                        {record.is_returning ? (
-                            <>
-                                <strong>Returning customer</strong>
-                                {record.customer_id ? (
-                                    <>
-                                        {' '}
-                                        ·{' '}
-                                        <Link href={`/admin/customers/${record.customer_id}/edit`} className="underline">
-                                            View customer #{record.customer_id}
-                                        </Link>
-                                    </>
-                                ) : null}
-                                <span className="mt-1 block text-amber-100/80">
-                                    Matching contact details already exist in Customers.
-                                </span>
-                            </>
-                        ) : (
-                            <>
-                                <strong>New customer</strong>
-                                {record.customer_id ? (
-                                    <>
-                                        {' '}
-                                        · linked as customer #{record.customer_id}
-                                    </>
-                                ) : null}
-                            </>
-                        )}
-                    </div>
-                ) : null}
-                <div className="grid gap-5 md:grid-cols-2">
-                    {Object.entries(fields).map(([name, type]: any) =>
-                        type === 'images' ? (
-                            <Gallery key={name} record={record} data={form.data} set={form.setData} />
-                        ) : type === 'customer-picker' ? (
-                            <CustomerPickerField
-                                key={name}
-                                customers={(options.customers || []) as CustomerOption[]}
-                                value={form.data.customer_id}
-                                onSelect={(customer) => {
-                                    if (!customer) {
+                <fieldset disabled={readOnly} className="min-w-0">
+                    {resource === 'inquiries' && record ? (
+                        <div
+                            className={
+                                'mb-6 rounded-xl border px-4 py-3 text-sm ' +
+                                (record.is_returning
+                                    ? 'border-amber-400/30 bg-amber-400/10 text-amber-100'
+                                    : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-100')
+                            }
+                        >
+                            {record.is_returning ? (
+                                <>
+                                    <strong>Returning customer</strong>
+                                    {canOpenCustomer && record.customer_id ? (
+                                        <>
+                                            {' '}
+                                            ·{' '}
+                                            <Link href={`/admin/customers/${record.customer_id}/edit`} className="underline">
+                                                View customer #{record.customer_id}
+                                            </Link>
+                                        </>
+                                    ) : null}
+                                    <span className="mt-1 block text-amber-100/80">Matching contact details already exist in Customers.</span>
+                                </>
+                            ) : (
+                                <>
+                                    <strong>New customer</strong>
+                                    {record.customer_id ? <> · linked as customer #{record.customer_id}</> : null}
+                                </>
+                            )}
+                        </div>
+                    ) : null}
+                    <div className="grid gap-5 md:grid-cols-2">
+                        {Object.entries(fields).map(([name, type]: any) =>
+                            type === 'images' ? (
+                                <Gallery key={name} record={record} data={form.data} set={form.setData} />
+                            ) : type === 'customer-picker' ? (
+                                <CustomerPickerField
+                                    key={name}
+                                    customers={(options.customers || []) as CustomerOption[]}
+                                    value={form.data.customer_id}
+                                    onSelect={(customer) => {
+                                        if (!customer) {
+                                            form.setData({
+                                                ...form.data,
+                                                customer_id: '',
+                                            });
+                                            return;
+                                        }
                                         form.setData({
                                             ...form.data,
-                                            customer_id: '',
+                                            customer_id: String(customer.id),
+                                            name: customer.name || '',
+                                            company: customer.company || '',
+                                            email: customer.email || '',
+                                            phone: customer.phone || '',
+                                            city: customer.city || '',
                                         });
-                                        return;
-                                    }
-                                    form.setData({
-                                        ...form.data,
-                                        customer_id: String(customer.id),
-                                        name: customer.name || '',
-                                        company: customer.company || '',
-                                        email: customer.email || '',
-                                        phone: customer.phone || '',
-                                        city: customer.city || '',
-                                    });
-                                }}
-                            />
-                        ) : (
-                            <Field
-                                key={name}
-                                name={name}
-                                type={type}
-                                value={form.data[name]}
-                                current={record?.[name]}
-                                recordId={record?.id}
-                                set={(value: any) => form.setData(name, value)}
-                                options={options}
-                            />
-                        ),
-                    )}
-                </div>
-                {Object.keys(form.errors).length > 0 && (
-                    <p className="mt-5 text-sm text-red-300">{Object.values(form.errors)[0] as string}</p>
-                )}
+                                    }}
+                                />
+                            ) : (
+                                <Field
+                                    key={name}
+                                    name={name}
+                                    type={type}
+                                    value={form.data[name]}
+                                    current={record?.[name]}
+                                    recordId={record?.id}
+                                    set={(value: any) => form.setData(name, value)}
+                                    options={options}
+                                />
+                            ),
+                        )}
+                    </div>
+                    {Object.keys(form.errors).length > 0 && <p className="mt-5 text-sm text-red-300">{Object.values(form.errors)[0] as string}</p>}
+                </fieldset>
                 <div className="admin-form-actions">
                     <Link href={listHref} className="admin-dialog-btn admin-dialog-cancel">
                         <X className="h-4 w-4" />
                         Cancel
                     </Link>
-                    <button
-                        type="submit"
-                        disabled={form.processing}
-                        className="admin-dialog-btn admin-dialog-confirm disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                        <Save className="h-4 w-4" />
-                        {form.processing ? 'Saving…' : 'Save changes'}
-                    </button>
+                    {!readOnly && (
+                        <button
+                            type="submit"
+                            disabled={form.processing}
+                            className="admin-dialog-btn admin-dialog-confirm disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            <Save className="h-4 w-4" />
+                            {form.processing ? 'Saving…' : 'Save changes'}
+                        </button>
+                    )}
                 </div>
             </form>
         </AdminLayout>
@@ -176,6 +195,12 @@ function ResourceForm({ resource, title, fields, record, options }: any) {
 }
 
 function InvoiceForm({ title, record }: any) {
+    const { auth } = usePage<{ auth: { user: { id: number; quoteReviewOnly: boolean; invoiceReviewOnly: boolean; permissions: string[] } } }>().props;
+    const approval = useForm({});
+    const matrix = usePage<any>().props.auth.user.matrix;
+    const awaitingApproval = record.billing_key && record.status === 'draft' && !record.approved_at;
+    const canApprove = awaitingApproval && auth.user.permissions.includes('invoices.approve') && auth.user.id !== record.prepared_by;
+    const locked = auth.user.invoiceReviewOnly || (record.billing_key && (record.approved_at || record.status !== 'draft'));
     const form = useForm({ status: record.status, notes: record.notes || '', terms: record.terms || '' });
     const money = (v: any) => `${record.currency} ${Number(v || 0).toFixed(2)}`;
     const submit = (e: any) => {
@@ -203,9 +228,43 @@ function InvoiceForm({ title, record }: any) {
                     </div>
                     <div>
                         <small className="text-slate-500">Status</small>
-                        <strong className="block text-cyan-300 uppercase">{record.status}</strong>
+                        <strong className="block text-cyan-300 uppercase">
+                            {awaitingApproval ? 'Awaiting approval' : record.status === 'draft' && record.approved_at ? 'Approved' : record.status}
+                        </strong>
                     </div>
                 </section>
+                {record.billing_key && record.quotation_id && (
+                    <div className="flex flex-wrap items-center gap-3">
+                        {(matrix ? matrix.includes('invoices.create') : !auth.user.invoiceReviewOnly) && (
+                            <Link href={`/admin/quotations/${record.quotation_id}/billing`} className="admin-dialog-btn admin-dialog-cancel">
+                                Open quotation billing
+                            </Link>
+                        )}
+                        {canApprove && (
+                            <button
+                                type="button"
+                                disabled={approval.processing}
+                                onClick={() => approval.post(`/admin/invoices/${record.id}/approve`)}
+                                className="admin-dialog-btn admin-dialog-primary"
+                            >
+                                Approve invoice
+                            </button>
+                        )}
+                        {(matrix ? matrix.includes('invoices.issue') : !auth.user.invoiceReviewOnly) &&
+                            record.approved_at &&
+                            !record.issued_at &&
+                            record.status === 'draft' && (
+                                <button
+                                    type="button"
+                                    disabled={approval.processing}
+                                    onClick={() => approval.post('/admin/invoices/' + record.id + '/issue')}
+                                    className="admin-dialog-btn admin-dialog-primary"
+                                >
+                                    Issue and post invoice
+                                </button>
+                            )}
+                    </div>
+                )}
                 <section className="overflow-x-auto rounded-2xl border border-white/10">
                     <table className="w-full text-sm">
                         <thead>
@@ -231,6 +290,7 @@ function InvoiceForm({ title, record }: any) {
                     </table>
                     <div className="ml-auto max-w-sm space-y-2 p-6 text-right">
                         <p>Subtotal: {money(record.subtotal)}</p>
+                        <p>Discount: {money(record.discount)}</p>
                         <p>Tax: {money(record.tax)}</p>
                         <p className="text-xl font-bold">Total: {money(record.total)}</p>
                         <p>Paid: {money(record.paid_amount)}</p>
@@ -254,24 +314,29 @@ function InvoiceForm({ title, record }: any) {
                         <p className="text-slate-500">No payments recorded.</p>
                     )}
                 </section>
-                <form onSubmit={submit} className="admin-form-shell grid gap-5 rounded-2xl border border-white/10 bg-white/[.03] p-6 md:grid-cols-2">
-                    <Field name="notes" type="textarea" value={form.data.notes} set={(v: any) => form.setData('notes', v)} options={{}} />
-                    <Field name="terms" type="textarea" value={form.data.terms} set={(v: any) => form.setData('terms', v)} options={{}} />
-                    <div className="admin-form-actions md:col-span-2">
-                        <Link href="/admin/invoices" className="admin-dialog-btn admin-dialog-cancel">
-                            <X className="h-4 w-4" />
-                            Cancel
-                        </Link>
-                        <button
-                            type="submit"
-                            disabled={form.processing}
-                            className="admin-dialog-btn admin-dialog-confirm disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                            <Save className="h-4 w-4" />
-                            {form.processing ? 'Saving…' : 'Save notes and terms'}
-                        </button>
-                    </div>
-                </form>
+                {!locked && (
+                    <form
+                        onSubmit={submit}
+                        className="admin-form-shell grid gap-5 rounded-2xl border border-white/10 bg-white/[.03] p-6 md:grid-cols-2"
+                    >
+                        <Field name="notes" type="textarea" value={form.data.notes} set={(v: any) => form.setData('notes', v)} options={{}} />
+                        <Field name="terms" type="textarea" value={form.data.terms} set={(v: any) => form.setData('terms', v)} options={{}} />
+                        <div className="admin-form-actions md:col-span-2">
+                            <Link href="/admin/invoices" className="admin-dialog-btn admin-dialog-cancel">
+                                <X className="h-4 w-4" />
+                                Cancel
+                            </Link>
+                            <button
+                                type="submit"
+                                disabled={form.processing}
+                                className="admin-dialog-btn admin-dialog-confirm disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                                <Save className="h-4 w-4" />
+                                {form.processing ? 'Saving…' : 'Save notes and terms'}
+                            </button>
+                        </div>
+                    </form>
+                )}
             </div>
         </AdminLayout>
     );
@@ -307,7 +372,26 @@ function PaymentDetails({ title, record }: any) {
     );
 }
 
+const quotationPrintFields = [
+    ['customer_address', 'Customer address'],
+    ['ship_to', 'Ship to'],
+    ['reference', 'Customer reference'],
+    ['responsibilities', 'Client responsibilities'],
+    ['lead_time', 'Lead time'],
+    ['payment_terms', 'Payment terms'],
+    ['warranty', 'Warranty'],
+] as const;
+
 function QuotationForm({ title, record, products }: any) {
+    const { auth } = usePage<{ auth: { user: { id: number; quoteReviewOnly: boolean; invoiceReviewOnly: boolean; permissions: string[] } } }>().props;
+    const approval = useForm({});
+    const canApprove =
+        record.requires_approval &&
+        !record.approved_at &&
+        record.status === 'draft' &&
+        Number(record.total) > 0 &&
+        auth.user.id !== record.prepared_by &&
+        auth.user.permissions.includes('quotations.approve');
     const form = useForm({
         customer_name: record.customer_name || '',
         customer_company: record.customer_company || '',
@@ -317,9 +401,11 @@ function QuotationForm({ title, record, products }: any) {
         discount: record.discount || 0,
         notes: record.notes || '',
         terms: record.terms || '',
+        print_details: Object.fromEntries(quotationPrintFields.map(([key]) => [key, record.print_details?.[key] || ''])),
         items: (record.items || []).map((x: any) => ({
             product_id: x.product_id,
             description: x.description,
+            unit: x.unit || '',
             quantity: x.quantity,
             unit_price: x.unit_price,
             tax_rate: x.tax_rate || 0,
@@ -332,14 +418,38 @@ function QuotationForm({ title, record, products }: any) {
         );
     const total =
         form.data.items.reduce(
-            (sum: number, item: any) =>
-                sum + Number(item.quantity || 0) * Number(item.unit_price || 0) * (1 + Number(item.tax_rate || 0) / 100),
+            (sum: number, item: any) => sum + Number(item.quantity || 0) * Number(item.unit_price || 0) * (1 + Number(item.tax_rate || 0) / 100),
             0,
         ) - Number(form.data.discount || 0);
 
     return (
         <AdminLayout title={title} backHref="/admin/quotations" backLabel="Back to quotations">
             <Head title={title} />
+            {record.status === 'draft' && record.requires_approval && (
+                <div className="admin-dash-card mb-4 flex flex-wrap items-center gap-3">
+                    <span>{record.approved_at ? 'Approved for sending' : 'Awaiting quotation approval'}</span>
+                    {canApprove && (
+                        <button
+                            type="button"
+                            className="admin-dialog-btn admin-dialog-primary"
+                            disabled={approval.processing}
+                            onClick={() => approval.post('/admin/quotations/' + record.id + '/approve')}
+                        >
+                            Approve quotation
+                        </button>
+                    )}
+                    {!auth.user.quoteReviewOnly && record.approved_at && (
+                        <button
+                            type="button"
+                            className="admin-dialog-btn admin-dialog-cancel"
+                            disabled={approval.processing}
+                            onClick={() => approval.post('/admin/quotations/' + record.id + '/reopen')}
+                        >
+                            Reopen for changes
+                        </button>
+                    )}
+                </div>
+            )}
             <form
                 onSubmit={(e) => {
                     e.preventDefault();
@@ -347,144 +457,171 @@ function QuotationForm({ title, record, products }: any) {
                 }}
                 className="admin-form-shell w-full space-y-6 rounded-2xl border border-white/10 bg-white/[.03] p-6 md:p-9"
             >
-                {record.status !== 'draft' && (
-                    <p className="rounded-xl bg-amber-400/10 p-4 text-amber-200">
-                        Issued quotations are read-only. Create a revision to change commercial terms.
-                    </p>
-                )}
-                <div className="grid gap-5 md:grid-cols-2">
-                    {(
-                        [
-                            ['customer_name', 'text'],
-                            ['customer_company', 'text'],
-                            ['customer_email', 'email'],
-                            ['customer_phone', 'text'],
-                            ['expires_at', 'date'],
-                            ['discount', 'number'],
-                        ] as const
-                    ).map(([name, type]) => (
-                        <Field
-                            key={name}
-                            name={name}
-                            type={type}
-                            value={(form.data as any)[name]}
-                            set={(v: any) => form.setData(name as any, v)}
-                            options={{}}
-                        />
-                    ))}
-                    <Field name="notes" type="textarea" value={form.data.notes} set={(v: any) => form.setData('notes', v)} options={{}} />
-                    <Field name="terms" type="textarea" value={form.data.terms} set={(v: any) => form.setData('terms', v)} options={{}} />
-                </div>
-                <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr>
-                                <th>Catalog product</th>
-                                <th>Description</th>
-                                <th>Qty</th>
-                                <th>Unit price</th>
-                                <th>Tax %</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {form.data.items.map((item: any, index: number) => (
-                                <tr key={index}>
-                                    <td className="p-1">
-                                        <select
-                                            className="form-input"
-                                            value={item.product_id || ''}
-                                            onChange={(e) => {
-                                                const product = products.find((p: any) => String(p.id) === e.target.value);
-                                                form.setData(
-                                                    'items',
-                                                    form.data.items.map((row: any, i: number) =>
-                                                        i === index
-                                                            ? {
-                                                                  ...row,
-                                                                  product_id: e.target.value || null,
-                                                                  description: product?.name || row.description,
-                                                              }
-                                                            : row,
-                                                    ),
-                                                );
-                                            }}
-                                        >
-                                            <option value="">Custom line</option>
-                                            {products.map((p: any) => (
-                                                <option key={p.id} value={p.id}>
-                                                    {p.name}
-                                                    {p.sku ? ` (${p.sku})` : ''}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </td>
-                                    {['description', 'quantity', 'unit_price', 'tax_rate'].map((key) => (
-                                        <td key={key} className="p-1">
-                                            <input
-                                                className="form-input"
-                                                type={key === 'description' ? 'text' : 'number'}
-                                                step={key === 'description' ? undefined : '0.01'}
-                                                value={item[key] ?? ''}
-                                                onChange={(e) => setItem(index, key, e.target.value)}
-                                            />
-                                        </td>
-                                    ))}
-                                    <td>
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                form.setData(
-                                                    'items',
-                                                    form.data.items.filter((_: any, i: number) => i !== index),
-                                                )
-                                            }
-                                            className="cursor-pointer text-red-300"
-                                        >
-                                            Remove
-                                        </button>
-                                    </td>
+                <fieldset disabled={auth.user.quoteReviewOnly || record.status !== 'draft' || !!record.approved_at} className="min-w-0 space-y-6">
+                    {(auth.user.quoteReviewOnly || record.status !== 'draft' || record.approved_at) && (
+                        <p className="rounded-xl bg-amber-400/10 p-4 text-amber-200">This quotation is read-only.</p>
+                    )}
+                    <div className="grid gap-5 md:grid-cols-2">
+                        {(
+                            [
+                                ['customer_name', 'text'],
+                                ['customer_company', 'text'],
+                                ['customer_email', 'email'],
+                                ['customer_phone', 'text'],
+                                ['expires_at', 'date'],
+                                ['discount', 'number'],
+                            ] as const
+                        ).map(([name, type]) => (
+                            <Field
+                                key={name}
+                                name={name}
+                                type={type}
+                                value={(form.data as any)[name]}
+                                set={(v: any) => form.setData(name as any, v)}
+                                options={{}}
+                            />
+                        ))}
+                        {quotationPrintFields.map(([key, label]) => (
+                            <label key={key} className="block">
+                                <span className="mb-1 block text-sm font-semibold">{label}</span>
+                                <textarea
+                                    className="form-input"
+                                    rows={2}
+                                    value={form.data.print_details[key]}
+                                    onChange={(event) => form.setData('print_details', { ...form.data.print_details, [key]: event.target.value })}
+                                />
+                            </label>
+                        ))}
+                        <Field name="notes" type="textarea" value={form.data.notes} set={(v: any) => form.setData('notes', v)} options={{}} />
+                        <Field name="terms" type="textarea" value={form.data.terms} set={(v: any) => form.setData('terms', v)} options={{}} />
+                    </div>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr>
+                                    <th>Catalog product</th>
+                                    <th>Description</th>
+                                    <th>Unit</th>
+                                    <th>Qty</th>
+                                    <th>Unit price</th>
+                                    <th>Tax %</th>
+                                    <th></th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                    <button
-                        type="button"
-                        onClick={() =>
-                            form.setData('items', [
-                                ...form.data.items,
-                                { product_id: null, description: '', quantity: 1, unit_price: 0, tax_rate: 0 },
-                            ])
-                        }
-                        className="cursor-pointer rounded-xl border border-white/10 px-4 py-2"
-                    >
-                        Add line
-                    </button>
-                    <strong>
-                        Estimated total: {record.currency} {Math.max(total, 0).toFixed(2)}
-                    </strong>
-                </div>
-                {Object.keys(form.errors).length > 0 && (
-                    <p role="alert" className="text-red-300">
-                        {Object.values(form.errors)[0] as string}
-                    </p>
+                            </thead>
+                            <tbody>
+                                {form.data.items.map((item: any, index: number) => (
+                                    <tr key={index}>
+                                        <td className="p-1">
+                                            <select
+                                                className="form-input"
+                                                value={item.product_id || ''}
+                                                onChange={(e) => {
+                                                    const product = products.find((p: any) => String(p.id) === e.target.value);
+                                                    form.setData(
+                                                        'items',
+                                                        form.data.items.map((row: any, i: number) =>
+                                                            i === index
+                                                                ? {
+                                                                      ...row,
+                                                                      product_id: e.target.value || null,
+                                                                      description: product?.name || row.description,
+                                                                  }
+                                                                : row,
+                                                        ),
+                                                    );
+                                                }}
+                                            >
+                                                <option value="">Custom line</option>
+                                                {products.map((p: any) => (
+                                                    <option key={p.id} value={p.id}>
+                                                        {p.name}
+                                                        {p.sku ? ` (${p.sku})` : ''}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </td>
+                                        {['description', 'unit', 'quantity', 'unit_price', 'tax_rate'].map((key) => (
+                                            <td key={key} className="p-1">
+                                                {key === 'description' ? (
+                                                    <textarea
+                                                        aria-label="Description"
+                                                        className="form-input"
+                                                        rows={2}
+                                                        maxLength={500}
+                                                        value={item.description}
+                                                        onChange={(e) => setItem(index, key, e.target.value)}
+                                                    />
+                                                ) : (
+                                                    <input
+                                                        aria-label={key === 'unit' ? 'Unit of measure' : key.replaceAll('_', ' ')}
+                                                        maxLength={key === 'unit' ? 20 : undefined}
+                                                        className="form-input"
+                                                        type={key === 'unit' ? 'text' : 'number'}
+                                                        step={key === 'unit' ? undefined : '0.01'}
+                                                        value={item[key] ?? ''}
+                                                        onChange={(e) => setItem(index, key, e.target.value)}
+                                                    />
+                                                )}
+                                            </td>
+                                        ))}
+                                        <td>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    form.setData(
+                                                        'items',
+                                                        form.data.items.filter((_: any, i: number) => i !== index),
+                                                    )
+                                                }
+                                                className="cursor-pointer text-red-300"
+                                            >
+                                                Remove
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                        <button
+                            type="button"
+                            onClick={() =>
+                                form.setData('items', [
+                                    ...form.data.items,
+                                    { product_id: null, description: '', unit: '', quantity: 1, unit_price: 0, tax_rate: 0 },
+                                ])
+                            }
+                            className="cursor-pointer rounded-xl border border-white/10 px-4 py-2"
+                        >
+                            Add line
+                        </button>
+                        <strong>
+                            Estimated total: {record.currency} {Math.max(total, 0).toFixed(2)}
+                        </strong>
+                    </div>
+                    {Object.keys(form.errors).length > 0 && (
+                        <p role="alert" className="text-red-300">
+                            {Object.values(form.errors)[0] as string}
+                        </p>
+                    )}
+                </fieldset>
+                {!auth.user.quoteReviewOnly && record.status === 'draft' && !record.approved_at && (
+                    <div className="admin-form-actions">
+                        <Link href="/admin/quotations" className="admin-dialog-btn admin-dialog-cancel">
+                            <X className="h-4 w-4" />
+                            Cancel
+                        </Link>
+                        <button
+                            type="submit"
+                            disabled={form.processing || record.status !== 'draft' || record.approved_at}
+                            className="admin-dialog-btn admin-dialog-confirm disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            <Save className="h-4 w-4" />
+                            {form.processing ? 'Saving…' : 'Save and recalculate'}
+                        </button>
+                    </div>
                 )}
-                <div className="admin-form-actions">
-                    <Link href="/admin/quotations" className="admin-dialog-btn admin-dialog-cancel">
-                        <X className="h-4 w-4" />
-                        Cancel
-                    </Link>
-                    <button
-                        type="submit"
-                        disabled={form.processing || record.status !== 'draft'}
-                        className="admin-dialog-btn admin-dialog-confirm disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                        <Save className="h-4 w-4" />
-                        {form.processing ? 'Saving…' : 'Save and recalculate'}
-                    </button>
-                </div>
             </form>
         </AdminLayout>
     );
@@ -494,9 +631,7 @@ function Field({ name, type, value, current, recordId, set, options }: any) {
     const [base, detail] = type.split(':');
     const choices = detail?.split(',') || [];
     const related = base === 'relation' ? options[detail] || [] : [];
-    const fullSpan =
-        ['textarea', 'product-lines', 'specifications', 'images', 'files', 'file'].includes(base) ||
-        FULL_SPAN_FIELDS.has(name);
+    const fullSpan = ['textarea', 'product-lines', 'specifications', 'images', 'files', 'file'].includes(base) || FULL_SPAN_FIELDS.has(name);
 
     return (
         <label className={fullSpan ? 'md:col-span-2' : ''}>
@@ -550,12 +685,7 @@ function Specifications({ value, set }: any) {
                         value={row.key}
                         onChange={(e) => update(index, 'key', e.target.value)}
                     />
-                    <input
-                        className="form-input"
-                        placeholder="Value"
-                        value={row.value}
-                        onChange={(e) => update(index, 'value', e.target.value)}
-                    />
+                    <input className="form-input" placeholder="Value" value={row.value} onChange={(e) => update(index, 'value', e.target.value)} />
                     <button
                         type="button"
                         className="cursor-pointer text-red-300"
@@ -597,11 +727,7 @@ function FilesField({ set, current, recordId }: any) {
             {Array.isArray(current) && current.length > 0 && (
                 <div className="mb-3 space-y-1">
                     {current.map((_: string, index: number) => (
-                        <a
-                            key={index}
-                            className="block cursor-pointer text-cyan-300"
-                            href={`/admin/inquiries/${recordId}/attachments/${index}`}
-                        >
+                        <a key={index} className="block cursor-pointer text-cyan-300" href={`/admin/inquiries/${recordId}/attachments/${index}`}>
                             Download attachment {index + 1}
                         </a>
                     ))}
@@ -621,8 +747,7 @@ function FilesField({ set, current, recordId }: any) {
 
 function ProductLines({ value, set, products }: any) {
     const add = () => set([...value, { product_id: '', quantity: 1 }]);
-    const update = (index: number, key: string, next: any) =>
-        set(value.map((row: any, i: number) => (i === index ? { ...row, [key]: next } : row)));
+    const update = (index: number, key: string, next: any) => set(value.map((row: any, i: number) => (i === index ? { ...row, [key]: next } : row)));
     return (
         <div className="space-y-3">
             <div className="space-y-2">
@@ -667,11 +792,7 @@ function ProductLines({ value, set, products }: any) {
                     </div>
                 ))}
             </div>
-            <button
-                type="button"
-                onClick={add}
-                className="cursor-pointer rounded-lg border border-cyan-300/30 px-4 py-2 text-cyan-200"
-            >
+            <button type="button" onClick={add} className="cursor-pointer rounded-lg border border-cyan-300/30 px-4 py-2 text-cyan-200">
                 Attach product
             </button>
             <p className="text-xs text-slate-500">Attach multiple catalog products and specify the requested quantity for each.</p>

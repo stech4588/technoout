@@ -83,10 +83,24 @@ class DatabaseSeeder extends Seeder {
             ['page','Warranty','warranty','Clear coverage, dependable service','Warranty terms are documented for each project and supported by our service team.'],
             ['page','Product Demonstration','product-demonstration','See the technology in action','Request an on-site or remote demonstration tailored to your application.'],
         ];foreach($pages as $i=>$p)ContentPage::create(['type'=>$p[0],'title'=>$p[1],'slug'=>$p[2],'eyebrow'=>$p[3],'excerpt'=>$p[4],'body'=>$p[4],'sort_order'=>$i+1]);
-        $permissions=['dashboard.view','inquiries.manage','quotations.manage','invoices.manage','payments.manage','emails.manage','products.manage','content.manage','business.manage','users.manage','roles.manage','audit.view'];
+        $permissions=['dashboard.view','inquiries.manage','quotations.manage','invoices.manage','payments.manage','emails.manage','products.manage','content.manage','business.manage','users.manage','roles.manage','audit.view','vendors.manage','invoices.approve','quotations.approve','purchase.manage','purchase.approve','ledger.view'];
         foreach($permissions as $p)Permission::findOrCreate($p);
-        $roles=['Super Admin'=>$permissions,'Sales'=>['dashboard.view','inquiries.manage','quotations.manage','emails.manage'],'Accounts'=>['dashboard.view','quotations.manage','invoices.manage','payments.manage','emails.manage'],'Catalog Manager'=>['dashboard.view','products.manage'],'Content Editor'=>['dashboard.view','content.manage'],'Support'=>['dashboard.view','inquiries.manage','emails.manage']];
+        $roles=['Super Admin'=>$permissions,'Sales'=>['dashboard.view','inquiries.manage','quotations.manage','emails.manage'],'Accounts'=>['dashboard.view','quotations.manage','invoices.manage','payments.manage','emails.manage','ledger.view'],'Catalog Manager'=>['dashboard.view','products.manage'],'Content Editor'=>['dashboard.view','content.manage'],'Support'=>['dashboard.view','inquiries.manage','emails.manage']];
         foreach($roles as $name=>$perms){$role=Role::findOrCreate($name);$role->syncPermissions($perms);}
-        $admin=User::create(['name'=>'ViaTech Administrator','email'=>env('ADMIN_EMAIL','admin@technoout.pk'),'password'=>Hash::make(env('ADMIN_PASSWORD','ChangeMe123!')),'email_verified_at'=>now(),'is_active'=>true]);$admin->assignRole('Super Admin');
+        // Never promote an existing email, or reset a password during a reseed.
+        if (!User::role('Super Admin')->exists()) {
+            DB::transaction(function () {
+                $email = env('ADMIN_EMAIL', 'admin@technoout.pk');
+                if (User::whereEmail($email)->exists()) {
+                    throw new \RuntimeException('The configured admin email already belongs to a user.');
+                }
+                $admin = User::create([
+                    'name' => 'ViaTech Administrator', 'email' => $email,
+                    'password' => Hash::make(env('ADMIN_PASSWORD') ?: Str::password(48)),
+                    'email_verified_at' => now(), 'is_active' => true,
+                ]);
+                $admin->assignRole('Super Admin');
+            });
+        }
     }
 }

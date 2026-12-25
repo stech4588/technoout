@@ -1,0 +1,14 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\OwnedByCompany;
+use Illuminate\Database\Eloquent\Model;
+
+
+class GoodsReceiptItem extends Model
+{
+    use OwnedByCompany;
+
+    protected $guarded = [];
+}

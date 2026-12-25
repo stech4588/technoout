@@ -1,6 +1,7 @@
 import QuoteRequestForm from '@/components/quote-request-form';
 import { ProductOption } from '@/components/product-search-picker';
 import PublicLayout from '@/layouts/public-layout';
+import { contactHref } from '@/lib/contact-href';
 import { Head } from '@inertiajs/react';
 import { Building2, MapPin, Phone } from 'lucide-react';
 import { useRef, type MouseEvent as ReactMouseEvent } from 'react';
@@ -115,7 +116,7 @@ function BranchCard({ office, index }: { office: OfficeLocation; index: number }
                         <Phone className="h-3.5 w-3.5 text-slate-400" />
                         <span className="text-slate-500">{contact.label}:</span>
                         <a
-                            href={`${contact.type === 'email' ? 'mailto:' : 'tel:'}${contact.value}`}
+                            href={contactHref(contact.type, contact.value)}
                             className="cursor-pointer font-semibold text-[#075fd8] hover:underline"
                         >
                             {contact.value}

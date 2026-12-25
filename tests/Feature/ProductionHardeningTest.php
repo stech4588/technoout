@@ -33,6 +33,40 @@ class ProductionHardeningTest extends TestCase
         $this->actingAs($user)->get('/admin/inquiries')->assertOk();
     }
 
+    public function test_document_actions_require_permission_for_the_requested_document_type(): void
+    {
+        Queue::fake();
+        $sales = User::factory()->create(['is_active' => true]);
+        $sales->assignRole('Sales');
+
+        $this->actingAs($sales)->get('/admin/documents/invoice/1/pdf')->assertForbidden();
+        $this->post('/admin/documents/invoice/1/send', [
+            'subject' => 'Invoice',
+            'body' => 'Please review',
+        ])->assertForbidden();
+        $this->get('/admin/documents/unknown/1/pdf')->assertNotFound();
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_vendor_directory_preserves_records_and_requires_permission(): void
+    {
+        $support = User::factory()->create(['is_active' => true]);
+        $support->assignRole('Support');
+        $this->actingAs($support)->get('/admin/vendors')->assertForbidden();
+
+        $admin = User::where('email', 'admin@technoout.pk')->firstOrFail();
+        $data = ['code' => 'SUP-001', 'name' => 'Test Supplier', 'is_active' => true];
+        $this->actingAs($admin)->post('/admin/vendors', $data)->assertSessionHasNoErrors()->assertRedirect('/admin/vendors');
+        $vendor = \App\Models\Vendor::where('code', 'SUP-001')->firstOrFail();
+        $this->get("/admin/vendors/{$vendor->id}/edit")->assertOk();
+        $this->post('/admin/vendors', $data)->assertSessionHasErrors('code');
+        $this->put("/admin/vendors/{$vendor->id}", [...$data, 'is_active' => false])->assertSessionHasNoErrors();
+        $this->delete("/admin/vendors/{$vendor->id}")->assertUnprocessable();
+
+        $this->assertDatabaseHas('vendors', ['id' => $vendor->id, 'is_active' => false]);
+    }
+
     public function test_server_calculates_money_and_caps_discount(): void
     {
         $result=FinancialCalculator::totals([['description'=>'Item','quantity'=>2,'unit_price'=>99.995,'tax_rate'=>10]],999);
@@ -71,7 +105,7 @@ class ProductionHardeningTest extends TestCase
         $location=\App\Models\OfficeLocation::firstOrFail();$this->actingAs($admin)->post('/admin/contacts',['office_location_id'=>$location->id,'type'=>'email','label'=>'Project sales','value'=>'projects@example.com','is_public'=>true,'sort_order'=>3])->assertSessionHasNoErrors();$this->assertDatabaseHas('contact_channels',['office_location_id'=>$location->id,'value'=>'projects@example.com']);
     }
 
-    public function test_quotation_can_be_priced_sent_and_invoiced_once(): void
+    public function test_quotation_is_fulfilled_and_billed_in_approved_partial_invoices(): void
     {
         Queue::fake();$admin=User::where('email','admin@technoout.pk')->firstOrFail();
         $inquiry=Inquiry::create(['reference'=>'REQ-2026-99999','name'=>'Buyer','email'=>'buyer@example.com','message'=>'Quote me']);
@@ -81,8 +115,42 @@ class ProductionHardeningTest extends TestCase
         $this->actingAs($admin)->post("/admin/documents/quotation/{$quotation->id}/send",['subject'=>'Your quote','body'=>'Please review'])->assertSessionHasNoErrors();
         Queue::assertPushed(SendDocumentEmail::class);$this->assertDatabaseHas('email_messages',['emailable_id'=>$quotation->id,'status'=>'queued']);
         $quotation->update(['status'=>'accepted']);
-        $this->actingAs($admin)->post("/admin/quotations/{$quotation->id}/invoice")->assertRedirect();
-        $this->actingAs($admin)->post("/admin/quotations/{$quotation->id}/invoice")->assertStatus(422);
+        $base = "/admin/quotations/{$quotation->id}";
+        $item = $quotation->items()->firstOrFail();
+        $row = fn (float $quantity) => ['quotation_item_id' => $item->id, 'quantity' => $quantity];
+
+        $this->get($base.'/billing')->assertOk();
+        $this->post($base.'/invoice', ['request_key' => (string) Str::uuid(), 'items' => [$row(0.8)]])->assertSessionHasErrors('items');
+        $delivery = ['request_key' => (string) Str::uuid(), 'reference' => 'DC-001', 'items' => [$row(0.8)]];
+        $this->post($base.'/fulfilments', $delivery)->assertSessionHasNoErrors();
+        $this->post($base.'/fulfilments', $delivery)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('quotation_fulfilments', 1);
+
+        $first = ['request_key' => (string) Str::uuid(), 'items' => [$row(0.8)]];
+        $this->post($base.'/invoice', $first)->assertSessionHasNoErrors()->assertRedirect();
+        $this->post($base.'/invoice', $first)->assertSessionHasNoErrors()->assertRedirect();
+        $invoice = Invoice::where('billing_key', $first['request_key'])->firstOrFail();
+        $this->assertSame('84.00', $invoice->total);
+        $this->assertDatabaseCount('invoices', 1);
+        $this->post($base.'/invoice', ['request_key' => (string) Str::uuid(), 'items' => [$row(0.01)]])->assertSessionHasErrors('items');
+        $this->get("/documents/invoice/{$invoice->public_token}")->assertNotFound();
+        $this->post("/admin/documents/invoice/{$invoice->id}/send", ['subject' => 'Invoice', 'body' => 'Please review'])->assertStatus(422);
+        $this->post("/admin/invoices/{$invoice->id}/approve")->assertForbidden();
+
+        $approver = User::factory()->create(['is_active' => true]);
+        $approver->assignRole('Super Admin');
+        $this->actingAs($approver)->post("/admin/invoices/{$invoice->id}/approve")->assertSessionHasNoErrors();
+        $this->assertNotNull($invoice->fresh()->approved_at);
+        $this->actingAs($admin)->post("/admin/invoices/{$invoice->id}/issue")->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post("/admin/documents/invoice/{$invoice->id}/send", ['subject' => 'Invoice', 'body' => 'Please review'])
+            ->assertSessionHasNoErrors();
+
+        $this->post($base.'/fulfilments', ['request_key' => (string) Str::uuid(), 'reference' => 'DC-002', 'items' => [$row(1.2)]])
+            ->assertSessionHasNoErrors();
+        $this->post($base.'/invoice', ['request_key' => (string) Str::uuid(), 'items' => [$row(1.2)]])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('invoices', 2);
+        $this->assertSame(210.0, (float) Invoice::where('quotation_id', $quotation->id)->sum('total'));
+        $this->assertSame(10.0, (float) Invoice::where('quotation_id', $quotation->id)->sum('discount'));
     }
 
     public function test_overpayment_is_rejected_and_payment_can_be_reversed(): void

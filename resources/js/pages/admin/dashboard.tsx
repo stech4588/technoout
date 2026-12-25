@@ -1,65 +1,161 @@
 import AdminLayout from '@/layouts/admin-layout';
 import { Head, Link } from '@inertiajs/react';
-import { FileText, Percent, Receipt, TrendingUp } from 'lucide-react';
+import { ArrowUpRight, FileText, Inbox, Layers, Package, Plus, Receipt, type LucideIcon } from 'lucide-react';
 
-export default function Dashboard({ stats, report, topProducts, inquiries, invoices }: any) {
-    const money = (v: any) => `PKR ${Number(v || 0).toLocaleString()}`;
+const icons: Record<string, LucideIcon> = {
+    '/admin/inquiries': Inbox,
+    '/admin/quotations': FileText,
+    '/admin/invoices': Receipt,
+    '/admin/products': Package,
+};
+type Row = {
+    id: number;
+    name?: string;
+    customer_name?: string;
+    number?: string;
+    reference?: string;
+    status?: string;
+    quantity?: number;
+    sku?: string;
+};
+type Props = {
+    stats: { label: string; value: number; href: string }[];
+    report: { currency: string; receivables?: number; received?: number; overdue?: number; sent?: number; accepted?: number };
+    inquiries: Row[] | null;
+    invoices: Row[] | null;
+    topProducts: Row[] | null;
+};
+export default function Dashboard({ stats, report, inquiries, invoices, topProducts }: Props) {
+    const money = (n: number) => report.currency + ' ' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const rate = report.sent ? Math.round((1000 * (report.accepted ?? 0)) / report.sent) / 10 : 0;
     return (
-        <AdminLayout title="Command center">
-            <Head title="Admin dashboard" />
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                {stats.map((s: any) => (
-                    <Link href={s.href} key={s.label} className="admin-dash-card">
-                        <p className="text-sm text-slate-500">{s.label}</p>
-                        <p className="mt-3 text-4xl font-black text-cyan-300">{s.value}</p>
-                    </Link>
-                ))}
-            </div>
-            <h2 className="mt-10 mb-4 text-xl font-bold">Business report</h2>
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                <Metric label="Outstanding receivables" value={money(report.receivables)} icon={TrendingUp} />
-                <Metric label="Paid this month" value={money(report.paid_this_month)} icon={Receipt} />
-                <Metric label="Overdue invoices" value={report.overdue_count} icon={FileText} />
-                <Metric label="Quote conversion" value={`${report.quote_conversion}%`} icon={Percent} />
-            </div>
-            <div className="mt-8 grid gap-6 xl:grid-cols-2">
-                <Panel title="Recent requests" rows={inquiries} fields={['reference', 'name', 'status']} />
-                <Panel title="Recent invoices" rows={invoices} fields={['number', 'customer_name', 'status']} />
-                <Panel title="Top accepted products" rows={topProducts} fields={['name', 'quantity', 'value']} />
+        <AdminLayout title="Dashboard">
+            <Head title="Dashboard" />
+            <div className="overview">
+                <div className="overview-heading">
+                    <h2>Business overview</h2>
+                    {inquiries && (
+                        <Link className="admin-primary-cta" href="/admin/inquiries/create">
+                            <Plus size={16} />
+                            New inquiry
+                        </Link>
+                    )}
+                </div>
+                <div className="overview-metrics">
+                    {stats.map(({ href, label, value }) => {
+                        const Icon = icons[href];
+                        return (
+                            <Link className="admin-dash-card" key={href} href={href}>
+                                <span>
+                                    <Icon size={19} />
+                                </span>
+                                <ArrowUpRight size={16} />
+                                <strong>{value.toLocaleString()}</strong>
+                                {label}
+                            </Link>
+                        );
+                    })}
+                </div>
+                <div className="overview-detail">
+                    {(report.receivables !== undefined || report.received !== undefined) && (
+                        <section className="admin-dash-panel cash">
+                            <svg aria-hidden="true" viewBox="0 0 600 220" preserveAspectRatio="none">
+                                {Array.from({ length: 38 }, (_, i) => (
+                                    <path
+                                        key={i}
+                                        d={`M 0 ${190 + i * 2} C 240 ${250 - i * 5}, 335 ${-60 + i * 10}, 635 ${145 - i * 4}`}
+                                        stroke={`hsl(${180 + i * 1.4} 95% 70% / .55)`}
+                                        fill="none"
+                                        strokeWidth=".9"
+                                    />
+                                ))}
+                            </svg>
+                            {report.receivables !== undefined && (
+                                <Link href="/admin/invoices">
+                                    Outstanding receivables<strong>{money(report.receivables)}</strong>
+                                </Link>
+                            )}
+                            <div>
+                                {report.received !== undefined && (
+                                    <Link href="/admin/payments">
+                                        Received this month<b>{money(report.received)}</b>
+                                    </Link>
+                                )}
+                                {report.overdue !== undefined && (
+                                    <Link href="/admin/invoices">
+                                        Overdue invoices<b>{report.overdue}</b>
+                                    </Link>
+                                )}
+                            </div>
+                        </section>
+                    )}
+                    {report.sent !== undefined && (
+                        <section className="admin-dash-panel conversion">
+                            <h2>Quotation conversion</h2>
+                            <div>
+                                <div className="ratio" style={{ background: 'conic-gradient(#53ddc7 ' + rate + '%,#243552 0)' }}>
+                                    <strong>{report.sent ? rate + '%' : '—'}</strong>
+                                </div>
+                                <div className="ratio-key">
+                                    <p>
+                                        Accepted <b>{report.accepted}</b>
+                                    </p>
+                                    <p>
+                                        Other sent <b>{report.sent - (report.accepted ?? 0)}</b>
+                                    </p>
+                                    <Link href="/admin/quotations">
+                                        View quotations <ArrowUpRight size={14} />
+                                    </Link>
+                                </div>
+                            </div>
+                        </section>
+                    )}
+                </div>
+                <div className="overview-panels">
+                    {inquiries && (
+                        <Panel title="Latest inquiries" href="/admin/inquiries" rows={inquiries} empty="New customer inquiries will appear here." />
+                    )}
+                    {invoices && <Panel title="Latest invoices" href="/admin/invoices" rows={invoices} empty="Invoices appear here once created." />}
+                    {topProducts && (
+                        <Panel
+                            title="Top products by accepted quantity"
+                            href="/admin/quotations"
+                            rows={topProducts}
+                            empty="No accepted quotation items yet."
+                        />
+                    )}
+                </div>
+                {!stats.length && report.received === undefined && <p>Use the navigation to open your assigned modules.</p>}
             </div>
         </AdminLayout>
     );
 }
-
-function Metric({ label, value, icon: Icon }: any) {
+function Panel({ title, rows, href, empty }: { title: string; rows: Row[]; href: string; empty: string }) {
     return (
-        <div className="admin-dash-card">
-            <div className="mb-3 flex items-center justify-between gap-3">
-                <p className="text-sm text-slate-500">{label}</p>
-                <span className="admin-metric-icon">
-                    <Icon className="h-4 w-4" />
-                </span>
-            </div>
-            <p className="text-2xl font-black text-emerald-300">{value}</p>
-        </div>
-    );
-}
-
-function Panel({ title, rows, fields }: any) {
-    return (
-        <section className="admin-dash-panel">
-            <h2 className="font-bold">{title}</h2>
-            <div className="mt-5 space-y-2">
-                {rows.map((row: any) => (
-                    <div key={row.id} className="grid grid-cols-3 gap-3 rounded-lg bg-white/[.03] p-3 text-sm">
-                        {fields.map((f: string) => (
-                            <span key={f} className="truncate">
-                                {String(row[f] ?? '—')}
-                            </span>
-                        ))}
-                    </div>
-                ))}
-            </div>
+        <section className="admin-dash-panel activity">
+            <h2>
+                {title}
+                <Link href={href}>
+                    View all <ArrowUpRight size={14} />
+                </Link>
+            </h2>
+            {!rows.length && (
+                <div className="blank-panel">
+                    <Layers size={23} />
+                    {empty}
+                </div>
+            )}
+            {rows.map((r) => (
+                <Link key={r.id} href={r.quantity != null ? href : href + '/' + r.id + '/edit'}>
+                    <span>
+                        {r.name || r.customer_name}
+                        <small>{r.reference || r.number || r.sku}</small>
+                    </span>
+                    <span className="state-tag" data-state={r.status}>
+                        {r.status?.replaceAll('_', ' ') ?? Number(r.quantity).toLocaleString()}
+                    </span>
+                </Link>
+            ))}
         </section>
     );
 }

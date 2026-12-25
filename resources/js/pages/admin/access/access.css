@@ -1,0 +1,109 @@
+.access-space {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+}
+.access-space h2 {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+}
+.access-space p:not([role='alert']) {
+    color: #a8bad4;
+    font-size: 13px;
+    line-height: 1.65;
+    margin-top: 4px;
+}
+.access-line,
+.access-count {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+.access-line.justify-start {
+    justify-content: start;
+}
+.access-space input[type='checkbox'] {
+    width: 17px;
+    height: 17px;
+    accent-color: #4387fa;
+}
+.access-pill,
+.access-count {
+    padding: 9px 14px;
+    background: #13233b;
+    border: 1px solid #324869;
+    border-radius: 10px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.access-count {
+    color: #64e3ca;
+    background: #103437;
+    border-color: #255758;
+}
+.access-pill[aria-pressed='true'] {
+    border-color: #579af7;
+    background: #193e75;
+}
+.access-scroll {
+    overflow: auto;
+    border-radius: 12px;
+    border: 1px solid #293c57;
+    max-height: 54vh;
+    scrollbar-color: #4a6890 #102038;
+}
+.access-matrix {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+    font-size: 12px;
+    text-align: center;
+}
+.access-matrix th,
+.access-matrix td {
+    padding: 11px 9px;
+    border-bottom: 1px solid #243754;
+}
+.access-matrix td span {
+    color: #435773;
+}
+.access-matrix th {
+    background: #182a45;
+    text-transform: capitalize;
+    color: #c4d7f1;
+}
+.access-matrix thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+.access-matrix tr th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    text-align: left;
+    min-width: 135px;
+}
+.access-matrix thead tr th:first-child {
+    z-index: 3;
+}
+.access-matrix tr:hover td {
+    background: #172d4c;
+}
+.access-matrix td:has(:checked) {
+    background: #122f53;
+}
+.access-space label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+}
+.access-space label.flex {
+    display: flex;
+}
+.access-space button:disabled {
+    opacity: 0.5;
+}

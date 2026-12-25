@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+  <defs>
+    <radialGradient id="background"><stop stop-color="#224d73"/><stop offset="1" stop-color="#0b1828"/></radialGradient>
+    <linearGradient id="card" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#b4cce3"/></linearGradient>
+  </defs>
+  <path fill="url(#background)" d="M0 0h960v540H0z"/>
+  <g font-family="Arial,sans-serif" font-size="19" font-weight="600" letter-spacing="3"><rect x="205" y="110" width="550" height="320" rx="28" fill="url(#card)" stroke="#c3d5e7"/><path d="M247 358h466" stroke="#c3d5e7"/><text x="247" y="394" fill="#395d7c">CARD REVERSE</text></g>
+</svg>
